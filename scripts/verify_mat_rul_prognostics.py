@@ -65,8 +65,8 @@ def verify_mat_rul(mat_path="data/rul_mat_benchmarks/bearing_lifecycle_1_3.mat")
     if not os.path.exists(ckpt_path):
         raise FileNotFoundError(f"Prognostic checkpoint not found: {ckpt_path}. Run scripts/train_pronostia_rul.py first!")
 
-    ckpt = torch.load(ckpt_path, weights_only=False)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     model = VibraDistillMicro(in_bins=257, num_classes=4, physics_dim=4).to(device)
     model.load_state_dict(ckpt['model_state_dict'])
     model.eval()
