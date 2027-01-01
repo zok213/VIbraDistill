@@ -8,6 +8,7 @@ Includes:
 3. FixedPointConformalACP_Q15: Integer arithmetic implementation for Cortex-M0 without FPU.
 """
 
+import math
 from typing import Tuple, Dict, Any, List
 import numpy as np
 
@@ -30,15 +31,22 @@ class BoundedAdaptiveConformalPredictor:
         
     def predict_interval(self, y_pred: float) -> Tuple[float, float, float]:
         """Returns (lower_bound, upper_bound, current_half_width)."""
-        lower = max(0.0, float(y_pred - self.q))
-        upper = min(1.0, float(y_pred + self.q))
+        y_p = float(y_pred)
+        if not math.isfinite(y_p):
+            raise ValueError("y_pred must be finite")
+        lower = max(0.0, y_p - self.q)
+        upper = min(1.0, y_p + self.q)
         return lower, upper, self.q
         
     def update(self, y_true: float, y_pred: float) -> bool:
         """
         Observes ground truth, records coverage, and updates quantile threshold.
         """
-        abs_err = abs(float(y_true) - float(y_pred))
+        y_t = float(y_true)
+        y_p = float(y_pred)
+        if not (math.isfinite(y_t) and math.isfinite(y_p)):
+            raise ValueError("y_true and y_pred must be finite")
+        abs_err = abs(y_t - y_p)
         covered = abs_err <= self.q
         err_indicator = 0.0 if covered else 1.0
         
@@ -52,7 +60,12 @@ class BoundedAdaptiveConformalPredictor:
 
     def get_metrics(self) -> Dict[str, float]:
         if not self.history_covered:
-            return {'coverage': 0.0, 'mean_width': 0.0}
+            return {
+                'empirical_coverage': 0.0,
+                'nominal_coverage': 1.0 - self.alpha,
+                'mean_interval_width': 2.0 * min(self.q, 0.5),
+                'coverage_gap': -(1.0 - self.alpha),
+            }
         cov = float(np.mean(self.history_covered))
         # Interval width is 2 * q (clipped at [0, 1])
         widths = [2.0 * min(q_val, 0.5) for q_val in self.history_q[:-1]]
@@ -89,12 +102,19 @@ class HigherOrderAdaptiveConformalPredictor:
         self.history_derivatives = []
         
     def predict_interval(self, y_pred: float) -> Tuple[float, float, float]:
-        lower = max(0.0, float(y_pred - self.q))
-        upper = min(1.0, float(y_pred + self.q))
+        y_p = float(y_pred)
+        if not math.isfinite(y_p):
+            raise ValueError("y_pred must be finite")
+        lower = max(0.0, y_p - self.q)
+        upper = min(1.0, y_p + self.q)
         return lower, upper, self.q
         
     def update(self, y_true: float, y_pred: float) -> bool:
-        abs_err = abs(float(y_true) - float(y_pred))
+        y_t = float(y_true)
+        y_p = float(y_pred)
+        if not (math.isfinite(y_t) and math.isfinite(y_p)):
+            raise ValueError("y_true and y_pred must be finite")
+        abs_err = abs(y_t - y_p)
         covered = abs_err <= self.q
         err_indicator = 0.0 if covered else 1.0
         
@@ -120,7 +140,13 @@ class HigherOrderAdaptiveConformalPredictor:
 
     def get_metrics(self) -> Dict[str, float]:
         if not self.history_covered:
-            return {'coverage': 0.0, 'mean_width': 0.0}
+            return {
+                'empirical_coverage': 0.0,
+                'nominal_coverage': 1.0 - self.alpha,
+                'mean_interval_width': 2.0 * min(self.q, 0.5),
+                'coverage_gap': -(1.0 - self.alpha),
+                'max_quantile_reached': float(self.q),
+            }
         cov = float(np.mean(self.history_covered))
         widths = [2.0 * min(q_val, 0.5) for q_val in self.history_q[:-1]]
         return {
