@@ -66,5 +66,17 @@ class TestConformalPrediction(unittest.TestCase):
         fp_acp.update_q15(y_true_q15=int(1.0 * SCALE), y_pred_q15=int(0.0 * SCALE))
         self.assertGreater(fp_acp.q_q15, q_before)
 
+    def test_metrics_schema_parity_and_nonfinite_guards(self):
+        for cls in (BoundedAdaptiveConformalPredictor, HigherOrderAdaptiveConformalPredictor):
+            pred = cls(q_calibrated=0.15, alpha=0.10)
+            empty_keys = set(pred.get_metrics().keys())
+            with self.assertRaises(ValueError):
+                pred.predict_interval(float('nan'))
+            with self.assertRaises(ValueError):
+                pred.update(float('inf'), 0.5)
+            pred.update(0.5, 0.45)
+            nonempty_keys = set(pred.get_metrics().keys())
+            self.assertEqual(empty_keys, nonempty_keys)
+
 if __name__ == '__main__':
     unittest.main()
